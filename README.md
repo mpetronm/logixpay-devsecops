@@ -1,4 +1,5 @@
 # LogixPay – Plataforma DevSecOps en AWS (TI3062 – Unidad 4)
+**Integrantes:** Lesly Pacheco, Martin Petron · TI3062 Gestión de la Seguridad de la Información
 
 Estructura: `app/backend` (API Flask no-root), `app/frontend` (Nginx no-root), `infra/template.yaml` (CloudFormation),
 `.github/workflows/devsecops.yml` (3 Security Gates + deploy).
