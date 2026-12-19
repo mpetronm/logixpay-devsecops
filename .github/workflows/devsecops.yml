@@ -1,0 +1,110 @@
+name: DevSecOps - LogixPay
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1
+  STACK_NAME: logixpay-stack
+  REGISTRY: ghcr.io
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------- Security Gate 1: secretos ----------
+  gitleaks:
+    name: Gate 1 - Gitleaks (secretos)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------- Security Gate 2: IaC ----------
+  iac-scan:
+    name: Gate 2 - cfn-lint + Checkov (CloudFormation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cfn-lint && cfn-lint infra/template.yaml
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          file: infra/template.yaml
+          framework: cloudformation
+          soft_fail: false
+
+  # ---------- Security Gate 3: imagenes ----------
+  build-scan:
+    name: Gate 3 - Build + Trivy (CRITICAL)
+    runs-on: ubuntu-latest
+    needs: [gitleaks, iac-scan]
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      owner: ${{ steps.vars.outputs.owner }}
+    strategy:
+      matrix:
+        image: [{name: logixpay-api, ctx: app/backend}, {name: logixportal, ctx: app/frontend}]
+    steps:
+      - uses: actions/checkout@v4
+      - id: vars
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: docker build -t ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner }}/${{ matrix.image.name }}:${{ github.sha }} ${{ matrix.image.ctx }}
+      - name: Trivy - falla ante vulnerabilidades CRITICAL
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner }}/${{ matrix.image.name }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Publicar imagen (solo main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ${{ env.REGISTRY }} -u "${{ github.actor }}" --password-stdin
+          docker push ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner }}/${{ matrix.image.name }}:${{ github.sha }}
+
+  # ---------- Despliegue ----------
+  deploy:
+    name: Deploy CloudFormation
+    runs-on: ubuntu-latest
+    needs: [build-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Deploy stack
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          aws cloudformation deploy \
+            --stack-name "$STACK_NAME" \
+            --template-file infra/template.yaml \
+            --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              FrontendImage="${REGISTRY}/${OWNER}/logixportal:${GITHUB_SHA}" \
+              BackendImage="${REGISTRY}/${OWNER}/logixpay-api:${GITHUB_SHA}" \
+              ExistingInstanceProfile="${{ vars.EXISTING_INSTANCE_PROFILE }}" \
+              CreateTrail="${{ vars.CREATE_TRAIL || 'true' }}"
+      - name: Smoke test via DNS del ALB
+        run: |
+          URL=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='AlbUrl'].OutputValue" --output text)
+          for i in $(seq 1 30); do
+            curl -fsS "$URL/health" && break || { echo "esperando nodos ($i)"; sleep 20; }
+          done
+          curl -fsS -o /dev/null -w "frontend / -> %{http_code}\n" "$URL/"
+          curl -fsS "$URL/health"
+          curl -s -o /dev/null -w "liquidaciones sin token -> %{http_code} (esperado 401)\n" "$URL/api/v1/liquidaciones"

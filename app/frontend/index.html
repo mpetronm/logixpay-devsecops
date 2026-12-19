@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogixPortal - FinLogix Austral SpA</title>
+  <style>
+    body{font-family:Calibri,Arial,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#1a2b3c}
+    h1{border-bottom:3px solid #0b5ed7;padding-bottom:.4rem}
+    input,button{font-size:1rem;padding:.4rem .6rem;margin:.2rem 0}
+    table{border-collapse:collapse;width:100%;margin-top:1rem}
+    th,td{border:1px solid #ccd;padding:.4rem;text-align:left}
+    th{background:#eef3fb}
+    #status{margin:.6rem 0;font-weight:bold}
+  </style>
+</head>
+<body>
+  <h1>LogixPortal</h1>
+  <p>Portal de Transportistas y Clientes &ndash; FinLogix Austral SpA</p>
+  <p id="health">Estado API: consultando...</p>
+  <form id="login">
+    <input id="u" placeholder="Usuario" autocomplete="username" required><br>
+    <input id="p" type="password" placeholder="Contrase&ntilde;a" autocomplete="current-password" required><br>
+    <button type="submit">Ingresar</button>
+  </form>
+  <div id="status"></div>
+  <table id="tbl" hidden>
+    <thead><tr><th>ID</th><th>Gu&iacute;a</th><th>Transportista</th><th>Monto CLP</th><th>Estado</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <script src="app.js"></script>
+</body>
+</html>
