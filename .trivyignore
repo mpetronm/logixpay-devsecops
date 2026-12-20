@@ -1,0 +1,7 @@
+# Riesgo aceptado: nginx 1.30.6 en la imagen base. Corregido en 1.30.7 (aviso del 18-nov-2026).
+# No explotables con nuestra configuracion: nginx.conf solo usa HTTP/1.1 en el puerto 8080,
+# sin http2, sin http3/quic y sin modulo mail. Revisar y reconstruir la imagen antes del vencimiento.
+CVE-2026-113425 exp:2027-01-20
+CVE-2026-121810 exp:2027-01-20
+CVE-2026-123007 exp:2027-01-20
+CVE-2026-123633 exp:2027-01-20
