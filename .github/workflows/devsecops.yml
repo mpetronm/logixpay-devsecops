@@ -59,7 +59,7 @@ jobs:
       - name: Build
         run: docker build -t ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner }}/${{ matrix.image.name }}:${{ github.sha }} ${{ matrix.image.ctx }}
       - name: Trivy - falla ante vulnerabilidades CRITICAL
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ steps.vars.outputs.owner }}/${{ matrix.image.name }}:${{ github.sha }}
           severity: CRITICAL
